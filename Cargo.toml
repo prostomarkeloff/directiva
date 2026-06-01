@@ -1,0 +1,34 @@
+[package]
+name = "directiva"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "A tiny, paste-friendly directive mini-language: ACTION:[<KIND>]NAME[@PATH][=NOTE]"
+license = "MIT"
+repository = "https://github.com/prostomarkeloff/directiva"
+keywords = ["directive", "glob", "policy", "lint", "rules"]
+categories = ["parsing", "config"]
+# The local design scratch is untracked; nothing else to exclude from the published crate/sdist.
+exclude = ["/design"]
+
+[lib]
+name = "directiva"
+# rlib for downstream Rust crates; cdylib for the (optional) Python extension built by maturin.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["source", "lint"]
+# Ingestion: CLI `-D` overload (inline | @file) + line-based file parser. std fs/io only.
+source = []
+# Ready-made "batteries" pack for the lint use case: LintAction + Severity + fold.
+lint = []
+# Optional Python bindings, built by maturin. `abi3-py39` → one wheel per platform works on
+# CPython 3.9+. The pure-Rust crate has zero Python dependency by default. Pulls in `source` for
+# the `-D @file` overload and `lint` for the `directiva.lint` batteries (fold + settings).
+python = ["dep:pyo3", "source", "lint"]
+
+[dependencies]
+pyo3 = { version = "0.28", optional = true, features = ["extension-module", "abi3-py39"] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
