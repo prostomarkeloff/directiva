@@ -4,7 +4,7 @@
 //! is trimmed; blank lines and full-line `#` comments are skipped; line numbers are 1-based over
 //! *physical* lines (so errors point at the real line); order is preserved. No nested `@include`.
 
-use crate::core::{parse_as, Action};
+use crate::core::{Action, parse_as};
 use crate::source::{Origin, SourceError, Sourced};
 use std::path::Path;
 

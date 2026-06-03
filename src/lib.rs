@@ -59,4 +59,4 @@ pub mod lint;
 mod python;
 
 // Flat re-exports of the most-used `core` items, so the common path is `directiva::Foo`.
-pub use crate::core::{parse, parse_as, Action, Directive, Ladder, ParseError, Pattern, Target};
+pub use crate::core::{Action, Directive, Ladder, ParseError, Pattern, Target, parse, parse_as};

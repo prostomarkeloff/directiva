@@ -1,6 +1,13 @@
 # Rust
 /target
 
+# cargo-fuzz: keep the targets + Cargo.toml, ignore the generated build/corpus/crashes.
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts
+/fuzz/coverage
+/fuzz/Cargo.lock
+
 # Python / maturin
 /dist
 *.so

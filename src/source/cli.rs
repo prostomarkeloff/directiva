@@ -8,8 +8,8 @@
 //! (still reachable via [`crate::parse_as`]). No `clap` dependency — wire [`expand`] into your own
 //! argument parser, once per `-D` value.
 
-use crate::core::{parse_as, Action};
-use crate::source::{file, Origin, SourceError, Sourced};
+use crate::core::{Action, parse_as};
+use crate::source::{Origin, SourceError, Sourced, file};
 use std::path::Path;
 
 /// Expand one `-D` value into zero or more directives.

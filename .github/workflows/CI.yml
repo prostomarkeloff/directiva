@@ -31,6 +31,18 @@ jobs:
       # The Python bindings type-check too (extension-module → no link needed for clippy).
       - run: cargo clippy --features python -- -D warnings
 
+  msrv:
+    name: MSRV (1.85)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Verify the declared `rust-version` actually builds — edition 2024 + pyo3 0.28 floor.
+      - uses: dtolnay/rust-toolchain@1.85.0
+      - run: cargo test
+      # `check` (not test) for the python feature: extension-module can't link a test binary
+      # without a Python interpreter, but it must still type-check on the MSRV.
+      - run: cargo check --features python
+
   linux:
     runs-on: ubuntu-latest
     strategy:

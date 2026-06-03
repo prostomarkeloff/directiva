@@ -1,15 +1,18 @@
 [package]
 name = "directiva"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.74"
+version = "0.2.0"
+edition = "2024"
+# MSRV. Edition 2024 needs ≥ 1.85; pyo3 0.28 (the `python` feature) needs ≥ 1.83 — so 1.85 is the
+# real floor across all features. Pinned in CI by a dedicated 1.85 job, not just asserted here.
+rust-version = "1.85"
 description = "A tiny, paste-friendly directive mini-language: ACTION:[<KIND>]NAME[@PATH][=NOTE]"
 license = "MIT"
 repository = "https://github.com/prostomarkeloff/directiva"
 keywords = ["directive", "glob", "policy", "lint", "rules"]
 categories = ["parsing", "config"]
-# The local design scratch is untracked; nothing else to exclude from the published crate/sdist.
-exclude = ["/design"]
+# `/design` is the local design scratch; `/fuzz` is the nightly-only cargo-fuzz harness — neither
+# belongs in the published crate/sdist.
+exclude = ["/design", "/fuzz"]
 
 [lib]
 name = "directiva"
@@ -29,6 +32,11 @@ python = ["dep:pyo3", "source", "lint"]
 
 [dependencies]
 pyo3 = { version = "0.28", optional = true, features = ["extension-module", "abi3-py39"] }
+
+[dev-dependencies]
+# Property-based tests for the parser + glob engine (totality, bounded compilation, full-anchor
+# literals). The fuzz harness under `fuzz/` is a separate cargo-fuzz crate, not wired in here.
+proptest = "1"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
