@@ -4,7 +4,8 @@
 
 **Write the rule on one line. Match anything. Keep the reason.**
 
-[![Rust 2021](https://img.shields.io/badge/rust-2021-orange.svg)](https://www.rust-lang.org/)
+[![Rust 2024](https://img.shields.io/badge/rust-2024-orange.svg)](https://www.rust-lang.org/)
+[![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-blue.svg)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![grammar: context-free](https://img.shields.io/badge/grammar-context--free-blue.svg)](#the-grammar)
 [![Types: pyright](https://img.shields.io/badge/types-pyright-blue)](https://github.com/microsoft/pyright)
@@ -38,7 +39,7 @@ mytool ./src \
 ```
 
 ```toml
-directiva = "0.1"
+directiva = "0.1"   # edition 2024, MSRV 1.85
 ```
 
 ---
@@ -234,7 +235,10 @@ body      ::= [ "<" kind ">" ] name [ "@" path ] [ "=" note ]
 **Glob:** `*` (any run, **including `/`** — not path-segment-aware), `?` (one byte), `{a,b}`
 alternation (one level), `[a-z]`/`[!neg]` shell-style char-classes, and one universal `\` escape.
 Matching is **full-anchor** (`foo` matches only `foo`, not `foobar` — use `*foo*`) and **linear-time**
-(no catastrophic backtracking on untrusted patterns).
+(no catastrophic backtracking on untrusted patterns). Compilation is bounded too: brace groups
+cross-multiply (`{a,b}{c,d}` → 4), so the expander caps the product at `MAX_BRACE_ALTS` (a public
+`core::glob` const) — a short `{a,b}×30` "brace bomb" would otherwise be 2³⁰ sub-patterns; past the
+cap the braces degrade to literals. No OOM on hostile input.
 
 ---
 
@@ -298,11 +302,21 @@ Build locally into a venv with `maturin develop --features python`.
 ## Correctness
 
 The grammar's corner cases (note eats `:`/`@`/`=`, the `::`-in-names case, char-class edges,
-escaping across layers, severity clamping, file conventions) are pinned by the test suite:
+escaping across layers, severity clamping, file conventions) are pinned by the test suite, and the
+engine's safety invariants (the parser never panics, glob compilation stays bounded, literals are
+full-anchored) are exercised by `proptest`:
 
 ```bash
-cargo test                 # 56 tests: core + source + lint + integration + doctest
+cargo test                 # 64 tests: core + source + lint + property + integration + doctest
 cargo clippy --all-targets
+```
+
+The parser and glob engine also carry [`cargo-fuzz`](https://github.com/rust-fuzz/cargo-fuzz)
+harnesses — totality and the brace-bomb cap are asserted as fuzz invariants:
+
+```bash
+cargo +nightly fuzz run parse      # the parser is total: Result, never a panic
+cargo +nightly fuzz run glob       # compile stays ≤ MAX_BRACE_ALTS; matches always terminates
 ```
 
 ---

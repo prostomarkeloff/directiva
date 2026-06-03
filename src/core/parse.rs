@@ -144,8 +144,9 @@ fn unescape(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, parse_as, ParseError};
+    use super::{ParseError, parse, parse_as};
     use crate::core::directive::Action;
+    use proptest::prelude::*;
 
     // Closed-set vocab to exercise UnknownAction.
     #[derive(Debug, PartialEq)]
@@ -256,5 +257,23 @@ mod tests {
         assert_eq!(d.action, "set");
         assert_eq!(d.name.as_str(), "max-name-group");
         assert_eq!(d.note.as_deref(), Some("256"));
+    }
+
+    proptest! {
+        // The parser is total over arbitrary input: it returns a `Result`, never panics.
+        #[test]
+        fn parse_never_panics(s in ".*") {
+            let _ = parse(&s);
+        }
+
+        // Every successful parse upholds the grammar's invariants: a non-empty action and a
+        // non-empty NAME (NAME is the one required field).
+        #[test]
+        fn ok_upholds_invariants(s in ".*") {
+            if let Ok(d) = parse(&s) {
+                prop_assert!(!d.action.is_empty());
+                prop_assert!(!d.name.as_str().is_empty());
+            }
+        }
     }
 }

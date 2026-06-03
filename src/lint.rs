@@ -132,8 +132,8 @@ pub fn extract_settings(directives: &[Directive<LintAction>]) -> Vec<(String, St
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_settings, fold, ladder, LintAction, Severity};
-    use crate::core::{parse_as, Action, Directive, Pattern, Target};
+    use super::{LintAction, Severity, extract_settings, fold, ladder};
+    use crate::core::{Action, Directive, Pattern, Target, parse_as};
 
     struct T {
         names: Vec<&'static str>,

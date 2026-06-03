@@ -14,6 +14,22 @@
 //! Compilation order, both stages escape-aware: brace alternation is expanded first into a small
 //! set of sub-patterns (`{,s}` allows an empty branch; an unmatched/`\{`-escaped brace is a
 //! literal; only one level expands), then each sub-pattern is tokenized into [`Tok`]s.
+//!
+//! 4. **Bounded compilation.** Brace groups multiply: `{a,b}{c,d}…` is a cross product, so `n`
+//!    two-way groups would be `2ⁿ` sub-patterns — an OOM at *compile* time on a short, adversarial
+//!    string, even though *matching* each sub-pattern is linear. The expander therefore caps the
+//!    product at [`MAX_BRACE_ALTS`]; a pattern that would exceed it degrades to a single literal
+//!    alternative (braces matched verbatim), the same leniency as an unmatched brace. So
+//!    `Pattern::compile` is bounded in time and memory for *any* input.
+
+/// Upper bound on the number of brace-expanded alternatives a single pattern may compile to.
+///
+/// Brace groups form a cross product (`{a,b}{c,d}` ⇒ 4), so without a cap a short adversarial
+/// pattern (`{a,b}` repeated 30×) would demand 2³⁰ sub-patterns and OOM at compile time. A pattern
+/// whose expansion would exceed this limit instead compiles to a single literal alternative (the
+/// braces match verbatim), keeping [`Pattern::compile`] bounded on untrusted input. Real patterns
+/// use a handful of alternatives, far below this.
+pub const MAX_BRACE_ALTS: usize = 1024;
 
 /// A compiled glob pattern: brace alternation pre-expanded into one or more tokenized
 /// sub-patterns. [`Pattern::matches`] succeeds if *any* sub-pattern matches the whole input.
@@ -275,26 +291,44 @@ fn parse_class(b: &[u8], start: usize) -> Option<(Tok, usize)> {
 
 /// Expand one level of `{a,b,c}` brace alternation, recursively re-expanding the tail. Escape-aware
 /// — `\{`, `\}`, `\,` are skipped (left for the tokenizer to turn into literals). An unmatched
-/// brace falls through as a single literal pattern.
+/// brace falls through as a single literal pattern, as does any pattern whose cross product would
+/// exceed [`MAX_BRACE_ALTS`] (see [`expand_braces_capped`]).
 fn expand_braces(pat: &str) -> Vec<String> {
+    expand_braces_capped(pat, MAX_BRACE_ALTS).unwrap_or_else(|| vec![pat.to_owned()])
+}
+
+/// The capped worker behind [`expand_braces`]. Returns `None` the moment the running cross product
+/// would exceed `cap`, so the caller can degrade the whole pattern to a literal rather than build
+/// (or even enumerate) an exponential set. The tail is expanded first, then the product
+/// `branches × tail` is bounds-checked *before* anything is allocated — so both time and memory
+/// stay `O(cap · depth)` on adversarial input, never `O(2ⁿ)`.
+fn expand_braces_capped(pat: &str, cap: usize) -> Option<Vec<String>> {
     let b = pat.as_bytes();
     let Some(open) = find_unescaped(b, 0, b'{') else {
-        return vec![pat.to_owned()];
+        return Some(vec![pat.to_owned()]);
     };
     let Some(close) = find_unescaped(b, open + 1, b'}') else {
-        return vec![pat.to_owned()];
+        return Some(vec![pat.to_owned()]);
     };
     let prefix = &pat[..open];
     let alts = &pat[open + 1..close];
     let suffix = &pat[close + 1..];
 
-    let mut out = Vec::new();
-    for alt in split_unescaped(alts, b',') {
-        for tail in expand_braces(suffix) {
+    let tails = expand_braces_capped(suffix, cap)?;
+    let branches = split_unescaped(alts, b',');
+    // Bound the product before allocating; overflow ⇒ definitely over cap.
+    match branches.len().checked_mul(tails.len()) {
+        Some(n) if n <= cap => {}
+        _ => return None,
+    }
+
+    let mut out = Vec::with_capacity(branches.len() * tails.len());
+    for alt in branches {
+        for tail in &tails {
             out.push(format!("{prefix}{alt}{tail}"));
         }
     }
-    out
+    Some(out)
 }
 
 /// Index of the first unescaped `needle` byte at or after `from`, honoring `\`-escapes.
@@ -332,7 +366,8 @@ fn split_unescaped(s: &str, sep: u8) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{expand_braces, Pattern};
+    use super::{MAX_BRACE_ALTS, Pattern, expand_braces};
+    use proptest::prelude::*;
 
     fn m(pat: &str, s: &str) -> bool {
         Pattern::compile(pat).matches(s)
@@ -458,5 +493,60 @@ mod tests {
     fn unmatched_brace_is_literal() {
         assert!(m("a{b", "a{b"));
         assert_eq!(Pattern::compile("a{b").alt_count(), 1);
+    }
+
+    // The brace "bomb": a short string whose naive cross product is 2^n. Compilation must stay
+    // bounded — it degrades to a single literal alternative instead of exploding.
+    #[test]
+    fn brace_bomb_degrades_to_literal() {
+        let bomb = "{a,b}".repeat(40); // naive expansion = 2^40 alternatives
+        let p = Pattern::compile(&bomb);
+        assert_eq!(p.alt_count(), 1);
+        assert!(p.matches(&bomb)); // braces now match verbatim
+    }
+
+    // Just under / at the cap still expands; just over it falls back to a literal.
+    #[test]
+    fn cap_boundary() {
+        // 2^10 = 1024 == MAX_BRACE_ALTS: expands fully.
+        let at = "{a,b}".repeat(10);
+        assert_eq!(Pattern::compile(&at).alt_count(), MAX_BRACE_ALTS);
+        // 2^11 = 2048 > cap: degrades.
+        let over = "{a,b}".repeat(11);
+        assert_eq!(Pattern::compile(&over).alt_count(), 1);
+    }
+
+    proptest! {
+        // Compilation never panics and the alternative count is always bounded — the core
+        // invariant that makes untrusted patterns safe.
+        #[test]
+        fn compile_is_total_and_bounded(pat in ".*") {
+            let p = Pattern::compile(&pat);
+            prop_assert!(p.alt_count() >= 1);
+            prop_assert!(p.alt_count() <= MAX_BRACE_ALTS);
+        }
+
+        // Matching never panics for any (pattern, text) pair.
+        #[test]
+        fn matching_never_panics(pat in ".*", text in ".*") {
+            let _ = Pattern::compile(&pat).matches(&text);
+        }
+
+        // A metachar-free pattern is a pure literal: it matches itself and nothing longer
+        // (full-anchor semantics).
+        #[test]
+        fn literal_is_self_anchored(lit in "[a-z0-9/._-]{0,32}") {
+            let p = Pattern::compile(&lit);
+            let longer = format!("{lit}x");
+            prop_assert!(p.matches(&lit));
+            prop_assert!(!p.matches(&longer));
+        }
+
+        // Even pathological brace strings compile within the bound.
+        #[test]
+        fn brace_strings_stay_bounded(n in 0usize..64) {
+            let p = Pattern::compile(&"{a,b}".repeat(n));
+            prop_assert!(p.alt_count() <= MAX_BRACE_ALTS);
+        }
     }
 }
