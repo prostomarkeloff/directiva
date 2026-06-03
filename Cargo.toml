@@ -1,6 +1,6 @@
 [package]
 name = "directiva"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 # MSRV. Edition 2024 needs ≥ 1.85; pyo3 0.28 (the `python` feature) needs ≥ 1.83 — so 1.85 is the
 # real floor across all features. Pinned in CI by a dedicated 1.85 job, not just asserted here.

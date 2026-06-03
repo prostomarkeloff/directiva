@@ -39,7 +39,7 @@ mytool ./src \
 ```
 
 ```toml
-directiva = "0.1"   # edition 2024, MSRV 1.85
+directiva = "0.2"   # edition 2024, MSRV 1.85
 ```
 
 ---
@@ -286,7 +286,7 @@ The package is **typed** (`py.typed` + stubs; `Severity` is a `Literal`), and ga
 [Releases page](https://github.com/prostomarkeloff/directiva/releases/latest) and install it by URL:
 
 ```bash
-pip install https://github.com/prostomarkeloff/directiva/releases/download/v0.1.0/directiva-0.1.0-cp39-abi3-macosx_11_0_arm64.whl
+pip install https://github.com/prostomarkeloff/directiva/releases/download/v0.2.0/directiva-0.2.0-cp39-abi3-macosx_11_0_arm64.whl
 ```
 
 **2. From source — needs a Rust toolchain** (pip drives maturin automatically):
