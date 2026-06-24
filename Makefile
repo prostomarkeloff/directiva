@@ -7,7 +7,8 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help check test clippy fmt fmt-check lint build py-dev py-test fuzz-parse fuzz-glob clean
+.PHONY: help check test clippy fmt fmt-check lint build py-dev py-test fuzz-parse fuzz-glob \
+        dist dist-fetch publish clean
 
 help:
 	@echo "directiva targets:"
@@ -21,6 +22,9 @@ help:
 	@echo "  make py-test    py-dev + a Python import/parse/match/lint smoke test"
 	@echo "  make fuzz-parse cargo-fuzz the parser  (needs nightly + cargo-fuzz)"
 	@echo "  make fuzz-glob  cargo-fuzz the glob engine  (needs nightly + cargo-fuzz)"
+	@echo "  make dist       uv build → sdist + a wheel for THIS platform only (local smoke check)"
+	@echo "  make dist-fetch TAG=vX.Y.Z   download every CI-built wheel + sdist from the GH release"
+	@echo "  make publish    uv publish dist/*  (run after dist-fetch; needs a PyPI token)"
 	@echo "  make clean      cargo clean + remove .venv and built artefacts"
 
 check: fmt-check clippy test
@@ -67,6 +71,34 @@ fuzz-parse:
 
 fuzz-glob:
 	cargo +nightly fuzz run glob -- -max_total_time=$(FUZZ_TIME)
+
+# ── publishing ──────────────────────────────────────────────────────────────────
+# PyPI gets PREBUILT wheels for every platform so `pip install directiva` never needs a compiler.
+# Those wheels come from the CI matrix (linux x86_64/aarch64, macOS x86_64/arm64, windows x64) +
+# the sdist — NOT from a local build. Release flow:
+#   1. bump `version` in Cargo.toml, commit
+#   2. git tag vX.Y.Z && git push --tags     → CI builds the matrix, attaches it to the GH release
+#   3. make dist-fetch TAG=vX.Y.Z            → pull that whole set into ./dist
+#   4. make publish                          → uv publish dist/*  (PyPI token via UV_PUBLISH_TOKEN)
+
+# Local build — ONE wheel (this platform) + the sdist. A smoke check / for inspecting the artifact;
+# never the thing you publish (it would leave every other platform falling back to a source build).
+dist:
+	rm -rf dist
+	uv build
+
+# Pull the all-platform wheels + sdist the CI `release` job attached to TAG, into ./dist. This is
+# the set to publish. Needs the `gh` CLI authenticated to the repo.
+dist-fetch:
+	@test -n "$(TAG)" || { echo "usage: make dist-fetch TAG=vX.Y.Z"; exit 2; }
+	rm -rf dist && mkdir -p dist
+	gh release download "$(TAG)" -D dist
+	@echo "fetched into ./dist:" && ls dist
+
+# Upload everything in ./dist to PyPI. Run after `make dist-fetch TAG=…`. Reads the token from
+# UV_PUBLISH_TOKEN (or pass `uv publish --token …` yourself).
+publish:
+	uv publish dist/*
 
 clean:
 	cargo clean

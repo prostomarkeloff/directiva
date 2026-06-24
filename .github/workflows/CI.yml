@@ -1,8 +1,14 @@
 # Test + clippy on every push/PR; on a version tag (`vX.Y.Z`) build wheels + sdist and attach them
-# to a GitHub Release. crates.io is published manually (`cargo publish`). No PyPI — install the
-# Python package from a release wheel or `pip install git+https://github.com/prostomarkeloff/directiva`.
+# to a GitHub Release. crates.io is published manually (`cargo publish`).
 #
-# No secrets needed — the GitHub Release uses the built-in GITHUB_TOKEN.
+# PyPI is published manually too, from the all-platform wheels this matrix produces (a local
+# `uv build` only covers the current platform, so publish from the CI set):
+#   gh release download vX.Y.Z -D dist   # every wheel + the sdist the release job attached
+#   uv publish dist/*                    # needs a PyPI token (UV_PUBLISH_TOKEN / --token)
+# `make dist-fetch TAG=vX.Y.Z` + `make publish` wrap exactly those two steps.
+#
+# No secrets needed in CI — the GitHub Release uses the built-in GITHUB_TOKEN; the PyPI token lives
+# only on the maintainer's machine for `uv publish`.
 #
 # abi3 (pyo3 abi3-py39) → one wheel per platform/arch works on CPython 3.9+, so no per-Python matrix.
 name: CI
@@ -65,6 +71,30 @@ jobs:
           name: wheels-linux-${{ matrix.target }}
           path: dist
 
+  # musl wheels (Alpine and the many slim Docker bases that ship musl libc, not glibc). Without
+  # these, `pip install directiva` on Alpine falls back to the sdist and needs a Rust toolchain.
+  musllinux:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheels
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist
+          sccache: "true"
+          manylinux: musllinux_1_2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-musllinux-${{ matrix.target }}
+          path: dist
+
   macos:
     runs-on: macos-latest
     strategy:
@@ -122,7 +152,7 @@ jobs:
     name: GitHub release (wheels + sdist)
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [test, linux, macos, windows, sdist]
+    needs: [test, linux, musllinux, macos, windows, sdist]
     permissions:
       contents: write
     steps:
