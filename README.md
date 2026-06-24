@@ -280,22 +280,17 @@ The package is **typed** (`py.typed` + stubs; `Severity` is a `Literal`), and ga
 `python` cargo feature so the pure-Rust crate keeps **zero** Python dependency by default. Built with
 [maturin](https://github.com/PyO3/maturin) (abi3 — one wheel per platform works on **CPython ≥ 3.9**).
 
-**No PyPI.** Two ways to install:
-
-**1. Prebuilt wheel — no Rust toolchain.** Grab the wheel for your platform from the
-[Releases page](https://github.com/prostomarkeloff/directiva/releases/latest) and install it by URL:
+**Install — prebuilt, no Rust toolchain:**
 
 ```bash
-pip install https://github.com/prostomarkeloff/directiva/releases/download/v0.2.0/directiva-0.2.0-cp39-abi3-macosx_11_0_arm64.whl
+pip install directiva        # or: uv add directiva
 ```
 
-**2. From source — needs a Rust toolchain** (pip drives maturin automatically):
-
-```bash
-pip install git+https://github.com/prostomarkeloff/directiva
-```
-
-Build locally into a venv with `maturin develop --features python`.
+Prebuilt abi3 wheels are on PyPI for Linux (x86_64, aarch64), macOS (x86_64, arm64) and Windows
+(x64) — pip picks the one for your platform, no compiler involved. On a platform with no matching
+wheel, pip falls back to the sdist, which **does** need a Rust toolchain (it drives maturin
+automatically). For local development, build the extension into a venv with `make py-dev`
+(`maturin develop --features python`).
 
 ---
 
